@@ -1,45 +1,45 @@
 import React, { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import AdminLayout from "./AdminLayout";
 import "./Admin.css";
 
 const PLAN_DAYS = 30;
 
-export default function AdminNetflixAccounts50k() {
-  const [accounts, setAccounts] = useState([]); // Kho account
-  const [orders, setOrders] = useState([]);     // Orders đã bán
+export default function AdminDashboard() {
   const [view, setView] = useState("accounts"); // "accounts" hoặc "orders"
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [serverData, setServerData] = useState([]); // tạm để render table
+  const navigate = useNavigate();
 
   // ================== FETCH DATA ==================
   useEffect(() => {
-    if (view === "accounts") fetchAccounts();
-    if (view === "orders") fetchOrders();
+    fetchData();
   }, [view]);
 
-  const fetchAccounts = async () => {
+  const fetchData = async () => {
     setLoading(true);
+    setError(null);
     try {
-      const res = await fetch("http://localhost:5000/api/account50k");
-      const data = await res.json();
-      if (data.success) setAccounts(data.data || []);
-    } catch (err) {
-      console.error("Lỗi khi load accounts:", err);
-      setError("Không tải được dữ liệu kho");
-    } finally {
-      setLoading(false);
-    }
-  };
+      let url = "";
+      if (view === "accounts") url = "https://api.dailywithminh.com/api/account50k";
+      if (view === "orders") url = "https://api.dailywithminh.com/api/account50k/orders";
 
-  const fetchOrders = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch("http://localhost:5000/api/account50k/orders");
+      const res = await fetch(url, {
+        headers: { "Content-Type": "application/json" }, // không dùng token
+      });
+
+      if (res.status === 401) {
+        navigate("/admin/login");
+        return;
+      }
+
       const data = await res.json();
-      if (data.success) setOrders(data.data || []);
+      if (!res.ok || !data.success) throw new Error(data.message || "Lỗi server");
+      setServerData(data.data || []);
     } catch (err) {
-      console.error("Lỗi khi load orders:", err);
-      setError("Không tải được dữ liệu orders");
+      console.error("Lỗi khi fetch data:", err);
+      setError(err.message || "Không tải được dữ liệu");
     } finally {
       setLoading(false);
     }
@@ -81,13 +81,16 @@ export default function AdminNetflixAccounts50k() {
               acc.password.toLowerCase() !== "password"
           );
 
-        await fetch("http://localhost:5000/api/account50k/bulk", {
+        const res = await fetch("https://api.dailywithminh.com/api/account50k/bulk", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ accounts: imported }),
         });
 
-        fetchAccounts();
+        const result = await res.json();
+        if (!res.ok || !result.success) throw new Error(result.message || "Import thất bại");
+
+        fetchData(); // fetch lại từ server
       } catch (err) {
         console.error("Lỗi khi import:", err);
         alert("Import thất bại!");
@@ -101,79 +104,102 @@ export default function AdminNetflixAccounts50k() {
     if (!phone) return;
 
     try {
-      const res = await fetch(`http://localhost:5000/api/account50k/${acc._id}/sell`, {
+      const res = await fetch(`https://api.dailywithminh.com/api/account50k/${acc._id}/sell`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ phone, planDays: PLAN_DAYS }),
       });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        alert(data.message || "Bán thất bại!");
+
+      if (res.status === 401) {
+        navigate("/admin/login");
         return;
       }
-      fetchAccounts();
+
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || "Bán thất bại");
+      fetchData();
       alert("Đã bán thành công!");
     } catch (err) {
       console.error("Lỗi khi bán account:", err);
-      alert("Bán thất bại!");
+      alert(err.message || "Bán thất bại!");
     }
   };
 
-  const handleSwitchAccount = async (order) => {
+  const handleSwitchAccount = async order => {
     if (!window.confirm("Bạn có chắc muốn chuyển tài khoản mới cho khách hàng này?")) return;
     try {
-      const res = await fetch(`http://localhost:5000/api/account50k/orders/${order._id}/switch`, {
+      const res = await fetch(`https://api.dailywithminh.com/api/account50k/orders/${order._id}/switch`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
       });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        alert(data.message || "Chuyển thất bại!");
+
+      if (res.status === 401) {
+        navigate("/admin/login");
         return;
       }
-      fetchOrders();
+
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || "Chuyển thất bại");
+      fetchData();
       alert("Đã chuyển tài khoản mới!");
     } catch (err) {
       console.error("Lỗi khi chuyển account:", err);
+      alert(err.message || "Chuyển thất bại!");
     }
   };
 
   const handleEditExpiration = async order => {
-    const current = order.expiresAt
-        ? new Date(order.expiresAt).toISOString().slice(0, 10)
-        : "";
-      const input = prompt("Nhập ngày hết hạn mới (YYYY-MM-DD):", current);
-      if (!input) return;
+    const current = order.expiresAt ? new Date(order.expiresAt).toISOString().slice(0, 10) : "";
+    const input = prompt("Nhập ngày hết hạn mới (YYYY-MM-DD):", current);
+    if (!input) return;
 
-      const expirationDate = new Date(input);
-      if (isNaN(expirationDate)) {
-        alert("Ngày hết hạn không hợp lệ");
+    const expirationDate = new Date(input);
+    if (isNaN(expirationDate)) {
+      alert("Ngày hết hạn không hợp lệ");
+      return;
+    }
+
+    try {
+      const res = await fetch(`https://api.dailywithminh.com/api/account50k/orders/${order._id}/expiration`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ expirationDate }),
+      });
+
+      if (res.status === 401) {
+        navigate("/admin/login");
         return;
       }
 
-      try {
-        await fetch(`http://localhost:5000/api/account50k/orders/${order._id}/expiration`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ expirationDate }),
-        });
-        fetchOrders();
-        alert("Cập nhật hạn thành công!");
-      } catch (err) {
-        console.error("Lỗi khi sửa hạn:", err);
-        alert("Sửa hạn thất bại!");
-      }
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || "Sửa hạn thất bại");
+      fetchData();
+      alert("Cập nhật hạn thành công!");
+    } catch (err) {
+      console.error("Lỗi khi sửa hạn:", err);
+      alert(err.message || "Sửa hạn thất bại!");
+    }
   };
 
   const handleDelete = async order => {
     if (!window.confirm("Bạn có chắc muốn xóa đơn hàng này?")) return;
     try {
-      await fetch(`http://localhost:5000/api/account50k/${order._id}`, {
+      const res = await fetch(`https://api.dailywithminh.com/api/account50k/${order._id}`, {
         method: "DELETE",
+        headers: { "Content-Type": "application/json" },
       });
-      fetchOrders();
+
+      if (res.status === 401) {
+        navigate("/admin/login");
+        return;
+      }
+
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || "Xóa thất bại");
+      fetchData();
     } catch (err) {
       console.error("Lỗi khi xóa:", err);
+      alert(err.message || "Xóa thất bại!");
     }
   };
 
@@ -192,7 +218,7 @@ export default function AdminNetflixAccounts50k() {
           </tr>
         </thead>
         <tbody>
-          {accounts.length ? accounts.map((acc, idx) => (
+          {serverData.length ? serverData.map((acc, idx) => (
             <tr key={acc._id || idx}>
               <td>{acc.username}</td>
               <td>{acc.password}</td>
@@ -234,7 +260,7 @@ export default function AdminNetflixAccounts50k() {
           </tr>
         </thead>
         <tbody>
-          {orders.length ? orders.map(o => (
+          {serverData.length ? serverData.map(o => (
             <tr key={o._id}>
               <td>{o.orderCode}</td>
               <td>{o.user?.phone}</td>
@@ -248,7 +274,7 @@ export default function AdminNetflixAccounts50k() {
               </td>
             </tr>
           )) : (
-            <tr><td colSpan="6" className="text-center">Không có đơn hàng</td></tr>
+            <tr><td colSpan={view === "accounts" ? 4 : 6} className="text-center">Không có dữ liệu</td></tr>
           )}
         </tbody>
       </table>

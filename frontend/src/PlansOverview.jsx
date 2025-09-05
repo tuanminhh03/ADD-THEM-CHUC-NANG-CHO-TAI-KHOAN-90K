@@ -12,7 +12,7 @@ import {
   ArrowsPointingOutIcon,
 } from '@heroicons/react/24/outline';
 
-const API_BASE = "http://localhost:5000/api";
+const API_BASE = "https://api.dailywithminh.com/api";
 
 export default function PlansOverview() {
   const plans = ['Gói tiết kiệm', 'Gói cao cấp'];
@@ -28,7 +28,6 @@ export default function PlansOverview() {
       'Đối với gói cao cấp, quý khách sẽ được cấp tài khoản có chứa 5 hồ sơ, quý khách sẽ dụng 1 hồ sơ trong 5 hồ sơ đó. Quý khách được đặt hồ sơ riêng + mã PIN riêng. Có Website lấy mã hộ gia đình tự động 24/7',
   };
 
-  // Giá hiển thị (tĩnh, để render)
   const priceMapDisplay = {
     'Gói tiết kiệm': {
       '01 tháng': '50.000₫',
@@ -49,16 +48,11 @@ export default function PlansOverview() {
     setSelectedDuration(durations[0]);
   };
 
-  // amount dựa trên priceMapValue (bạn có file priceMapValue)
   const amount = selectedPlan ? priceMapValue[selectedPlan][selectedDuration] : 0;
   const displayPrice = selectedPlan
     ? priceMapDisplay[selectedPlan][selectedDuration]
     : 'Giá từ 50.000₫ đến 1.000.000₫';
 
-  // token (JWT) từ localStorage
-  const token = localStorage.getItem('token');
-
-  // map duration sang số ngày
   const durationToDays = {
     '01 tháng': 30,
     '03 tháng': 90,
@@ -71,61 +65,35 @@ export default function PlansOverview() {
 
     if (!window.confirm('Bạn có muốn thanh toán không?')) return;
 
-    // Kiểm tra user đăng nhập bằng localStorage.user (giữ logic hiện tại của bạn)
-    const stored = localStorage.getItem('user');
-    if (!stored) {
-      alert('Vui lòng đăng nhập để thanh toán');
-      navigate('/login');
-      return;
-    }
-    const user = JSON.parse(stored);
-
-    if (user.amount < amount) {
-      alert('Tài khoản của bạn không đủ tiền, vui lòng nạp thêm');
-      navigate(`/top-up?phone=${encodeURIComponent(user.phone)}&amount=0`);
-      return;
-    }
-
-  //  Gói tiết kiệm
-  if (selectedPlan === 'Gói tiết kiệm') {
+    // ===== Thực hiện mua trực tiếp trên server, không dùng localStorage =====
     try {
-      const planDays = durationToDays[selectedDuration] || 30;
+      if (selectedPlan === 'Gói tiết kiệm') {
+        const planDays = durationToDays[selectedDuration] || 30;
 
-      const res = await axios.post(
-        'http://localhost:5000/api/account50k/buy',
-        { planDays, amount },
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
+        const res = await axios.post(
+          `${API_BASE}/account50k/buy`,
+          { planDays, amount },
+          { headers: { 'Content-Type': 'application/json' } } // Không dùng token
+        );
 
-      if (!res.data || res.data.success !== true) {
-        throw new Error(res.data?.message || 'Mua thất bại');
+        if (!res.data || res.data.success !== true) {
+          throw new Error(res.data?.message || 'Mua thất bại');
+        }
+
+        const { order } = res.data.data;
+        alert(
+          `Thanh toán thành công!\nMã đơn: ${order.orderCode}\nUsername: ${order.accountEmail}\nPassword: ${order.accountPassword}`
+        );
+        navigate('/my-orders');
+        return;
       }
 
-      const { order } = res.data.data;
-
-      alert(
-        `Thanh toán thành công!\nMã đơn: ${order.orderCode}\nUsername: ${order.accountEmail}\nPassword: ${order.accountPassword}`
-      );
-
-      navigate('/my-orders');
-    } catch (err) {
-      console.error('Lỗi mua Gói tiết kiệm:', err);
-      alert(err?.response?.data?.message || err.message || 'Mua thất bại');
-    }
-    return;
-  }
-
-    // ===== Nhánh Gói cao cấp (giữ nguyên logic cũ gọi /api/orders) =====
-    try {
+      // ===== Nhánh Gói cao cấp =====
       const { data } = await axios.post(
-        'http://localhost:5000/api/orders',
+        `${API_BASE}/orders`,
         { plan: selectedPlan, duration: selectedDuration, amount },
-        { headers: { Authorization: `Bearer ${token}` } }
+        { headers: { 'Content-Type': 'application/json' } } // Không dùng token
       );
-
-      // trừ tiền local
-      user.amount -= amount;
-      localStorage.setItem('user', JSON.stringify(user));
 
       if (data.netflixAccount) {
         const { email, password, profileName, pin } = data.netflixAccount;
@@ -138,7 +106,7 @@ export default function PlansOverview() {
 
       navigate('/my-orders');
     } catch (err) {
-      console.error('Lỗi mua Gói cao cấp:', err);
+      console.error('Lỗi thanh toán:', err);
       const serverMsg = err?.response?.data?.message || err?.message;
       alert(`Thanh toán thất bại: ${serverMsg || 'Lỗi server'}`);
     }

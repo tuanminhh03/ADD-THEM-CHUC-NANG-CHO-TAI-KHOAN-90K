@@ -6,9 +6,6 @@ import Modal from './Modal';
 import './Admin.css';
 
 export default function AdminDashboard() {
-  // ========================
-  // 1. Khai báo states
-  // ========================
   const [customers, setCustomers] = useState([]);
   const [msg, setMsg] = useState({ text: '', type: '' });
   const [search, setSearch] = useState('');
@@ -18,24 +15,23 @@ export default function AdminDashboard() {
   const [showDelete, setShowDelete] = useState(false);
   const [selected, setSelected] = useState(null);
   const [amount, setAmount] = useState('');
-  const token = localStorage.getItem('adminToken');
+
   const navigate = useNavigate();
 
-  // ========================
-  // 2. Fetch dữ liệu
-  // ========================
+  // ----- Axios instance với baseURL chuẩn -----
+  const api = axios.create({
+    baseURL: 'https://api.dailywithminh.com/api/admin',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+  // ----- Fetch customers -----
   const fetchCustomers = useCallback(async () => {
     try {
-      const { data } = await axios.get('/api/admin/customers', {
-        headers: { Authorization: `Bearer ${token}` },
-        params: {
-          phone: search || undefined,
-          page,
-        },
+      const { data } = await api.get('/customers', {
+        params: { phone: search || undefined, page },
       });
       setCustomers(data.data);
       setPages(data.pages);
-      // Clear any previous message on successful refresh (kept from feature branch)
       setMsg({ text: '', type: '' });
     } catch (err) {
       console.error(err);
@@ -50,15 +46,13 @@ export default function AdminDashboard() {
         type: 'error',
       });
     }
-  }, [token, search, page, navigate]);
+  }, [search, page, api, navigate]);
 
   useEffect(() => {
     if (token) fetchCustomers();
   }, [token, fetchCustomers]);
 
-  // ========================
-  // 3. Handlers
-  // ========================
+  // ----- Handlers -----
   const handleSearch = (e) => {
     e.preventDefault();
     setPage(1);
@@ -75,11 +69,7 @@ export default function AdminDashboard() {
     const amt = parseInt(amount, 10);
     if (!amt || amt <= 0) return;
     try {
-      await axios.post(
-        `/api/admin/customers/${selected._id}/topup`,
-        { amount: amt },
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
+      await api.post(`/customers/${selected._id}/topup`, { amount: amt });
       setMsg({ text: 'Nạp tiền thành công', type: 'success' });
       setShowTopup(false);
       fetchCustomers();
@@ -104,9 +94,7 @@ export default function AdminDashboard() {
 
   const confirmDelete = async () => {
     try {
-      await axios.delete(`/api/admin/customers/${selected._id}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      await api.delete(`/customers/${selected._id}`);
       setMsg({ text: 'Xóa thành công', type: 'success' });
       setShowDelete(false);
       fetchCustomers();
@@ -124,9 +112,7 @@ export default function AdminDashboard() {
     }
   };
 
-  // ========================
-  // 4. JSX
-  // ========================
+  // ----- JSX -----
   return (
     <AdminLayout>
       <div className="card">
@@ -137,7 +123,6 @@ export default function AdminDashboard() {
           </button>
         </header>
 
-        {/* Thông báo lỗi/thành công */}
         {msg?.text && (
           <p
             className={`mb-4 text-center ${
@@ -148,7 +133,6 @@ export default function AdminDashboard() {
           </p>
         )}
 
-        {/* Form tìm kiếm */}
         <form onSubmit={handleSearch} className="form-search">
           <input
             type="text"
@@ -162,7 +146,6 @@ export default function AdminDashboard() {
           </button>
         </form>
 
-        {/* Bảng dữ liệu */}
         <div className="table-container">
           <table className="table">
             <thead>
@@ -222,6 +205,7 @@ export default function AdminDashboard() {
             </tbody>
           </table>
         </div>
+
         <div className="pagination">
           <button
             className="btn"
@@ -242,6 +226,7 @@ export default function AdminDashboard() {
           </button>
         </div>
       </div>
+
       {showTopup && (
         <Modal onClose={() => setShowTopup(false)}>
           <h2 className="text-lg mb-4">Nạp tiền cho {selected?.phone}</h2>
@@ -261,6 +246,7 @@ export default function AdminDashboard() {
           </div>
         </Modal>
       )}
+
       {showDelete && (
         <Modal onClose={() => setShowDelete(false)}>
           <p>Bạn chắc chắn muốn xóa {selected?.phone}?</p>

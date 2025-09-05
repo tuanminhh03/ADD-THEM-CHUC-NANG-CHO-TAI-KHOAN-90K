@@ -85,7 +85,7 @@ export default function PlanDetail() {
 
     try {
       await axios.post(
-        'http://localhost:5000/api/orders/local-savings',
+        'https://api.dailywithminh.com/api/orders/local-savings',
         { amount: 50000 },
         { headers: { Authorization: `Bearer ${token}` } }
       );

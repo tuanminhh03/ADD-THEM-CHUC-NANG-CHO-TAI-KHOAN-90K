@@ -62,7 +62,7 @@ export default function AdminStats() {
     fetchOrders();
     // real-time update
     const es = new EventSource(
-      `http://localhost:5000/api/admin/orders/stream?token=${token}`
+      `https://api.dailywithminh.com/api/admin/orders/stream?token=${token}`
     );
     es.onmessage = (e) => {
       const data = JSON.parse(e.data);

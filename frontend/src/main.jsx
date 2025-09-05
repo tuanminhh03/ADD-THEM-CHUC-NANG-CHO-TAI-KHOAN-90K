@@ -6,7 +6,7 @@ import App from './App';
 import axios from 'axios';
 
 // Giảm thiểu phải viết full URL mỗi lần gọi
-axios.defaults.baseURL = 'http://localhost:5000';
+axios.defaults.baseURL = 'https://api.dailywithminh.com';
 axios.defaults.withCredentials = true;
 const container = document.getElementById('root');
 const root = createRoot(container);

@@ -38,7 +38,7 @@ export default function CustomerDashboard() {
     if (!token) return;
     setLoading(true);
     try {
-      const res = await axios.get('http://localhost:5000/api/orders', {
+      const res = await axios.get('https://api.dailywithminh.com/api/orders', {
         headers: { Authorization: `Bearer ${token}` },
       });
       const ordersData = Array.isArray(res.data)
@@ -85,7 +85,7 @@ export default function CustomerDashboard() {
     try {
       const idForApi = order.orderCode || order._id;
       await axios.post(
-        `http://localhost:5000/api/orders/${idForApi}/extend`,
+        `https://api.dailywithminh.com/api/orders/${idForApi}/extend`,
         { months, amount },
         { headers: { Authorization: `Bearer ${token}` } }
       );
@@ -118,11 +118,11 @@ export default function CustomerDashboard() {
     if (!tvCode) return;
 
     try {
-      const res = await axios.post(
-        `http://localhost:5000/api/account50k/${orderId}/tv-login`,
-        { tvCode },
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
+    const res = await axios.post(
+      `https://api.dailywithminh.com/api/account50k/orders/${orderId}/tv-login`,
+      { tvCode },
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
       alert(res.data.message || "TV Login thành công");
     } catch (err) {
       console.error("tvLogin error:", err);
@@ -137,9 +137,8 @@ export default function CustomerDashboard() {
 
     try {
       const evtSource = new EventSource(
-        `http://localhost:5000/api/account50k/warranty?orderId=${orderId}&token=${token}`
+        `https://api.dailywithminh.com/api/account50k/orders/${orderId}/warranty?token=${token}`
       );
-
       evtSource.addEventListener("progress", (event) => {
         const payload = JSON.parse(event.data);
         console.log("[Warranty progress]", payload.message);

@@ -17,7 +17,7 @@ export default function Dashboard() {
 
   const fetchCustomers = async () => {
     try {
-      const res = await axios.get('http://localhost:5000/customers');
+      const res = await axios.get('https://api.dailywithminh.com/customers');
       setCustomers(res.data);
       setLastUpdated(new Date());
     } catch (err) {
@@ -29,7 +29,7 @@ export default function Dashboard() {
   const handleDelete = async (id) => {
     if (!confirm('Bạn có chắc muốn xóa khách hàng này?')) return;
     try {
-      await axios.delete(`http://localhost:5000/customers/${id}`);
+      await axios.delete(`https://api.dailywithminh.com/customers/${id}`);
       fetchCustomers();
     } catch (err) {
       console.error(err);
