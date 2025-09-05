@@ -24,7 +24,7 @@ import {
   getAdminLogs
 } from '../controllers/adminController.js';
 
-import { getExpiringOrders } from '../controllers/orderController.js';
+// import { getExpiringOrders } from '../controllers/orderController.js';
 
 const router = Router();
 
@@ -34,7 +34,7 @@ router.post('/login', login);
 /* ========== ORDERS ========== */
 router.get('/orders/stream', authenticateAdmin, ordersStream); // thêm auth
 router.get('/orders', authenticateAdmin, getOrders);
-router.get('/orders/expiring', authenticateAdmin, getExpiringOrders);
+// router.get('/orders/expiring', authenticateAdmin, getExpiringOrders);
 router.get('/orders/:id/history', authenticateAdmin, getOrderHistory);
 router.delete('/orders/:id', authenticateAdmin, deleteOrder);
 

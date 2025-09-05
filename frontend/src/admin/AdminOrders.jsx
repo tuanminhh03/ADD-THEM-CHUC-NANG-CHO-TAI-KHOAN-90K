@@ -11,7 +11,10 @@ export default function AdminOrders() {
   const [sortOrder, setSortOrder] = useState('desc');
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
+  const [loading, setLoading] = useState(false);
   const [phone, setPhone] = useState('');
+  const [searchPhone, setSearchPhone] = useState('');
+  const [planFilter, setPlanFilter] = useState('all');
   const [showDelete, setShowDelete] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
   const [showHistory, setShowHistory] = useState(false);
@@ -22,6 +25,7 @@ export default function AdminOrders() {
   const fetchOrders = useCallback(
     async (pageParam, phoneParam) => {
       if (!token) return;
+      setLoading(true);
       const localOrders = JSON.parse(localStorage.getItem('orders50k') || '[]').map(o => ({
         _id: o.orderCode,
         orderCode: o.orderCode,
@@ -35,24 +39,42 @@ export default function AdminOrders() {
           headers: { Authorization: `Bearer ${token}` },
           params: { page: pageParam, phone: phoneParam || undefined }
         });
-        setOrders([...data.data, ...localOrders]);
         setPages(data.pages);
+        setOrders(prev =>
+          pageParam === 1
+            ? [...data.data, ...localOrders]
+            : [...prev, ...data.data]
+        );
       } catch (err) {
         console.error(err);
-        setOrders(localOrders);
+        if (pageParam === 1) setOrders(localOrders);
       }
+      setLoading(false);
     },
     [token]
   );
 
   useEffect(() => {
-    fetchOrders(page, phone);
-  }, [token, page, phone, fetchOrders]);
+    fetchOrders(page, searchPhone);
+  }, [token, page, searchPhone, fetchOrders]);
+
+  const handleScroll = useCallback(() => {
+    if (loading || page >= pages) return;
+    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 200) {
+      setPage(p => p + 1);
+    }
+  }, [loading, page, pages]);
+
+  useEffect(() => {
+    window.addEventListener('scroll', handleScroll);
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, [handleScroll]);
 
   const handleSearch = e => {
     e.preventDefault();
+    setOrders([]);
     setPage(1);
-    fetchOrders(1, phone);
+    setSearchPhone(phone);
   };
 
   const handleSort = field => {
@@ -137,7 +159,10 @@ export default function AdminOrders() {
       return 0;
     };
 
-    return [...orders].sort((a, b) => {
+    const filtered =
+      planFilter === 'all' ? orders : orders.filter(o => o.plan === planFilter);
+
+    return [...filtered].sort((a, b) => {
       const aVal = getValue(a);
       const bVal = getValue(b);
       if (typeof aVal === 'string' || typeof bVal === 'string') {
@@ -147,7 +172,7 @@ export default function AdminOrders() {
       }
       return sortOrder === 'asc' ? aVal - bVal : bVal - aVal;
     });
-  }, [orders, sortField, sortOrder]);
+  }, [orders, sortField, sortOrder, planFilter]);
 
   return (
     <AdminLayout>
@@ -163,6 +188,18 @@ export default function AdminOrders() {
             onChange={e => setPhone(e.target.value)}
             className="input"
           />
+          <select
+            value={planFilter}
+            onChange={e => {
+              setPlanFilter(e.target.value);
+              setPage(1);
+            }}
+            className="input"
+          >
+            <option value="all">Tất cả gói</option>
+            <option value="Gói cao cấp">Gói cao cấp</option>
+            <option value="Gói tiết kiệm">Gói tiết kiệm</option>
+          </select>
           <button type="submit" className="btn btn-primary">
             Tìm kiếm
           </button>
@@ -230,23 +267,7 @@ export default function AdminOrders() {
             </tbody>
           </table>
         </div>
-        <div className="pagination">
-          <button
-            className="btn"
-            onClick={() => setPage(p => Math.max(1, p - 1))}
-            disabled={page === 1}
-          >
-            Trang trước
-          </button>
-          <span className="mx-2">{page}/{pages}</span>
-          <button
-            className="btn"
-            onClick={() => setPage(p => Math.min(pages, p + 1))}
-            disabled={page === pages}
-          >
-            Trang sau
-          </button>
-        </div>
+        {loading && <p className="text-center my-2">Đang tải...</p>}
       </div>
       {showDelete && (
         <Modal onClose={() => setShowDelete(false)}>

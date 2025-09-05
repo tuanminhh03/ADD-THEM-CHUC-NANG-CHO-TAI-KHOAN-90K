@@ -135,53 +135,70 @@ export default function CustomerDashboard() {
     setWarrantyStep("Bắt đầu bảo hành...");
     setDotCount(1);
 
-    try {
-      const evtSource = new EventSource(
-        `https://api.dailywithminh.com/api/account50k/orders/${orderId}/warranty?token=${token}`
-      );
-      evtSource.addEventListener("progress", (event) => {
+  try {
+    const evtSource = new EventSource(
+      `https://api.dailywithminh.com/api/account50k/orders/${orderId}/warranty?token=${token}`
+    );
+
+    // Lắng nghe tiến trình (append từng step)
+    evtSource.addEventListener("progress", (event) => {
+      try {
         const payload = JSON.parse(event.data);
         console.log("[Warranty progress]", payload.message);
-        setWarrantyStep(payload.message);
-      });
 
-      evtSource.addEventListener("done", async (event) => {
+        setWarrantyLogs((prev) => [...prev, payload.message]);
+      } catch (err) {
+        console.error("Parse progress error:", err);
+      }
+    });
+
+    // Khi hoàn tất
+    evtSource.addEventListener("done", async (event) => {
+      try {
         const payload = JSON.parse(event.data);
         console.log("[Warranty done]", payload.message);
 
-        evtSource.onerror = null;
-        evtSource.close();
-
         const finalMsg = payload.message || "✅ Bảo hành thành công";
 
-        // ✅ lưu message cho đúng order
-        setPersistentMessages(prev => ({
+        // Thêm vào logs cuối cùng
+        setWarrantyLogs((prev) => [...prev, finalMsg]);
+
+        // ✅ Lưu message theo orderId
+        setPersistentMessages((prev) => ({
           ...prev,
           [orderId]: finalMsg,
         }));
 
+        // Refetch orders
         try {
           await fetchOrders();
         } catch (err) {
           console.error("Lỗi fetch lại orders sau bảo hành:", err);
         }
 
+        // Reset sau 3s
         setTimeout(() => {
           setWarrantyProcessingId(null);
-          setWarrantyStep("");
+          setWarrantyLogs([]); // clear log cho lần sau
         }, 3000);
-      });
-
-      evtSource.onerror = (err) => {
-        if (evtSource.readyState === EventSource.CLOSED) return;
-        console.error("Warranty SSE error:", err);
-        setWarrantyStep("Lỗi kết nối SSE ❌");
+      } catch (err) {
+        console.error("Parse done error:", err);
+      } finally {
         evtSource.close();
-      };
-    } catch (err) {
-      console.error("Warranty error:", err);
-      setWarrantyStep("Lỗi khi bảo hành ❌");
-    }
+      }
+    });
+
+    // Lỗi kết nối
+    evtSource.onerror = (err) => {
+      console.error("Warranty SSE error:", err);
+      setWarrantyLogs((prev) => [...prev, "Lỗi kết nối SSE ❌"]);
+      evtSource.close();
+    };
+  } catch (err) {
+    console.error("Warranty error:", err);
+    setWarrantyLogs(["Lỗi khi bảo hành ❌"]);
+  }
+
   };
 
   if (!token) {
@@ -294,15 +311,14 @@ export default function CustomerDashboard() {
                               {o.plan === 'Gói tiết kiệm' && !isExpired && (
                                 <>
                                   <div className="warranty-row">
-                                    {/* ✅ Thông báo bảo hành (luôn hiển thị nếu có) */}
                                     {persistentMessages[rowId] && (
-                                      <div className="warranty-message">
-                                        {persistentMessages[rowId]}
-                                      </div>
+                                      <div className="warranty-message">{persistentMessages[rowId]}</div>
                                     )}
 
-                                    {/* ✅ Chỉ ẩn select khi đang bảo hành */}
-                                    {warrantyProcessingId !== rowId && (
+
+                                    {/* ✅ Chỉ cho GTK/ADGTK mới có select chức năng */}
+                                    {(((o.orderCode || "").startsWith("GTK") || (o.orderCode || "").startsWith("ADGTK"))) && warrantyProcessingId !== rowId && (
+
                                       <div className="action-select">
                                         <select
                                           defaultValue=""
@@ -320,7 +336,6 @@ export default function CustomerDashboard() {
                                     )}
                                   </div>
 
-                                  {/* ✅ Đang chạy bảo hành */}
                                   {warrantyProcessingId === rowId && (
                                     <div className="warranty-processing">
                                       <p>{warrantyStep}</p>
